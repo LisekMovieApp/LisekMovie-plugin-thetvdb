@@ -34,7 +34,10 @@
 //! are those of TVDB's "official" (aired) order; each gets the poster
 //! TVDB tags with its id. Schemas: <https://thetvdb.github.io/v4-api/>.
 
-#![cfg_attr(not(test), warn(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+#![cfg_attr(
+    not(test),
+    warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -43,8 +46,9 @@ use std::time::Duration;
 use async_trait::async_trait;
 use lisek_plugin_api::cache::Cache;
 use lisek_plugin_api::{
-    DirectId, MediaKind, MetadataProvider, MovieQuery, ProviderCandidate, ProviderEpisode, ProviderError,
-    ProviderImage, ProviderMatch, ProviderSeason, ProviderSeasonDetails, SeriesQuery, extended, lenient, matching, net,
+    DirectId, MediaKind, MetadataProvider, MovieQuery, ProviderCandidate, ProviderEpisode,
+    ProviderError, ProviderImage, ProviderMatch, ProviderSeason, ProviderSeasonDetails,
+    SeriesQuery, extended, lenient, matching, net,
 };
 use serde::Deserialize;
 use thiserror::Error;
@@ -222,9 +226,17 @@ struct RawTranslation {
 
 #[derive(Debug, Clone, Default, Deserialize)]
 struct RawTranslations {
-    #[serde(default, rename = "nameTranslations", deserialize_with = "lenient::list")]
+    #[serde(
+        default,
+        rename = "nameTranslations",
+        deserialize_with = "lenient::list"
+    )]
     names: Vec<RawTranslation>,
-    #[serde(default, rename = "overviewTranslations", deserialize_with = "lenient::list")]
+    #[serde(
+        default,
+        rename = "overviewTranslations",
+        deserialize_with = "lenient::list"
+    )]
     overviews: Vec<RawTranslation>,
 }
 
@@ -240,13 +252,21 @@ struct RawRecord {
     image: Option<String>,
     #[serde(default, deserialize_with = "lenient::text")]
     year: Option<String>,
-    #[serde(default, rename = "originalLanguage", deserialize_with = "lenient::text")]
+    #[serde(
+        default,
+        rename = "originalLanguage",
+        deserialize_with = "lenient::text"
+    )]
     original_language: Option<String>,
     #[serde(default, deserialize_with = "lenient::list")]
     genres: Vec<Named>,
     #[serde(default, rename = "remoteIds", deserialize_with = "lenient::list")]
     remote_ids: Vec<RawRemoteId>,
-    #[serde(default, rename = "defaultSeasonType", deserialize_with = "lenient::int")]
+    #[serde(
+        default,
+        rename = "defaultSeasonType",
+        deserialize_with = "lenient::int"
+    )]
     default_season_type: Option<u64>,
     #[serde(default, deserialize_with = "lenient::list")]
     seasons: Vec<RawSeason>,
@@ -355,17 +375,27 @@ const LANGUAGES: &[(&str, &str)] = &[
 
 /// TVDB names languages with three letters. Unknown ones read English.
 fn tvdb_language(primary_language: &str) -> &'static str {
-    let short = primary_language.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase();
+    let short = primary_language
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
     // Brazilian Portuguese is a language of its own there.
     if primary_language.eq_ignore_ascii_case("pt-br") {
         return "pt";
     }
-    LANGUAGES.iter().find(|(two, _)| *two == short).map_or("eng", |(_, three)| three)
+    LANGUAGES
+        .iter()
+        .find(|(two, _)| *two == short)
+        .map_or("eng", |(_, three)| three)
 }
 
 /// `pl` out of `pol`.
 fn two_letters(tvdb: &str) -> Option<&'static str> {
-    LANGUAGES.iter().find(|(_, three)| *three == tvdb).map(|(two, _)| *two)
+    LANGUAGES
+        .iter()
+        .find(|(_, three)| *three == tvdb)
+        .map(|(two, _)| *two)
 }
 
 fn year_of(text: Option<&str>) -> Option<i32> {
@@ -402,7 +432,11 @@ impl RawRecord {
         let mut found: Vec<&RawArtwork> = self
             .artworks
             .iter()
-            .filter(|a| a.kind == Some(kind) && a.image.is_some() && (season_id.is_none() || a.season_id == season_id))
+            .filter(|a| {
+                a.kind == Some(kind)
+                    && a.image.is_some()
+                    && (season_id.is_none() || a.season_id == season_id)
+            })
             .collect();
         found.sort_by(|a, b| {
             language_rank(a.language.as_deref(), wanted)
@@ -413,24 +447,35 @@ impl RawRecord {
     }
 
     fn picture(&self, kind: u32, wanted: &str) -> Option<String> {
-        self.pictures(kind, None, wanted).first().and_then(|a| picture(a.image.as_deref()))
+        self.pictures(kind, None, wanted)
+            .first()
+            .and_then(|a| picture(a.image.as_deref()))
     }
 
     /// The seasons of the aired order (the one the scanner's S01E02
     /// follows); a record without it answers with its default order.
     fn official_seasons(&self) -> Vec<&RawSeason> {
         let of = |test: &dyn Fn(&RawSeasonType) -> bool| -> Vec<&RawSeason> {
-            self.seasons.iter().filter(|s| s.number.is_some() && s.season_type.as_ref().is_some_and(test)).collect()
+            self.seasons
+                .iter()
+                .filter(|s| s.number.is_some() && s.season_type.as_ref().is_some_and(test))
+                .collect()
         };
         let official = of(&|t| t.kind == "official");
-        if official.is_empty() { of(&|t| t.id.is_some() && t.id == self.default_season_type) } else { official }
+        if official.is_empty() {
+            of(&|t| t.id.is_some() && t.id == self.default_season_type)
+        } else {
+            official
+        }
     }
 
     fn season(&self, season: &RawSeason, wanted: &str) -> Option<ProviderSeason> {
         let number = season.number?;
-        let own = season
-            .id
-            .and_then(|id| self.pictures(SEASON_POSTER, Some(id), wanted).first().and_then(|a| picture(a.image.as_deref())));
+        let own = season.id.and_then(|id| {
+            self.pictures(SEASON_POSTER, Some(id), wanted)
+                .first()
+                .and_then(|a| picture(a.image.as_deref()))
+        });
         Some(ProviderSeason {
             number,
             name: season.name.clone(),
@@ -447,15 +492,29 @@ impl RawRecord {
         translations: Option<&'a RawTranslations>,
         language: &str,
     ) -> Option<String> {
-        list(translations?).iter().find(|t| t.language == language).and_then(value).cloned()
+        list(translations?)
+            .iter()
+            .find(|t| t.language == language)
+            .and_then(value)
+            .cloned()
     }
 
     fn overview_in(&self, language: &str) -> Option<String> {
-        Self::translated(|t| &t.overviews, |t| t.overview.as_ref(), self.translations.as_ref(), language)
+        Self::translated(
+            |t| &t.overviews,
+            |t| t.overview.as_ref(),
+            self.translations.as_ref(),
+            language,
+        )
     }
 
     fn name_in(&self, language: &str) -> Option<String> {
-        Self::translated(|t| &t.names, |t| t.name.as_ref(), self.translations.as_ref(), language)
+        Self::translated(
+            |t| &t.names,
+            |t| t.name.as_ref(),
+            self.translations.as_ref(),
+            language,
+        )
     }
 
     fn remote_id(&self, source: &str) -> Option<&str> {
@@ -474,26 +533,73 @@ impl RawRecord {
             items
                 .iter()
                 .take(max)
-                .map(|i| Value::Object(keys.iter().filter_map(|k| Some(((*k).to_owned(), i.get(k)?.clone()))).collect()))
+                .map(|i| {
+                    Value::Object(
+                        keys.iter()
+                            .filter_map(|k| Some(((*k).to_owned(), i.get(k)?.clone())))
+                            .collect(),
+                    )
+                })
                 .collect()
         };
-        extended::attach(fields, "videos", list("trailers", 20, &["name", "url", "language", "runtime"]));
-        extended::attach(fields, "characters", list("characters", 40, &["name", "peopleId", "personName", "peopleType", "image", "personImgURL", "sort"]));
-        extended::attach(fields, "content_ratings", list("contentRatings", 40, &["name", "country", "fullname"]));
-        extended::attach(fields, "companies", list("companies", 20, &["name", "country", "companyType"]));
+        extended::attach(
+            fields,
+            "videos",
+            list("trailers", 20, &["name", "url", "language", "runtime"]),
+        );
+        extended::attach(
+            fields,
+            "characters",
+            list(
+                "characters",
+                40,
+                &[
+                    "name",
+                    "peopleId",
+                    "personName",
+                    "peopleType",
+                    "image",
+                    "personImgURL",
+                    "sort",
+                ],
+            ),
+        );
+        extended::attach(
+            fields,
+            "content_ratings",
+            list("contentRatings", 40, &["name", "country", "fullname"]),
+        );
+        extended::attach(
+            fields,
+            "companies",
+            list("companies", 20, &["name", "country", "companyType"]),
+        );
         let names = self.translations.iter().flat_map(|t| &t.names);
-        extended::attach(fields, "titles", json!({
-            "aliases": rest("aliases"),
-            "translations": names.map(|n| json!({ "language": n.language, "title": n.name })).collect::<Vec<_>>(),
-        }));
-        extended::attach(fields, "external_links", json!(self
-            .remote_ids
-            .iter()
-            .map(|r| json!({ "site": r.source_name, "id": r.id }))
-            .collect::<Vec<_>>()));
+        extended::attach(
+            fields,
+            "titles",
+            json!({
+                "aliases": rest("aliases"),
+                "translations": names.map(|n| json!({ "language": n.language, "title": n.name })).collect::<Vec<_>>(),
+            }),
+        );
+        extended::attach(
+            fields,
+            "external_links",
+            json!(
+                self.remote_ids
+                    .iter()
+                    .map(|r| json!({ "site": r.source_name, "id": r.id }))
+                    .collect::<Vec<_>>()
+            ),
+        );
         // Addresses only: the ten best pictures of each type of the title.
         let mut seen: BTreeMap<u32, usize> = BTreeMap::new();
-        let mut pictures: Vec<&RawArtwork> = self.artworks.iter().filter(|a| a.season_id.is_none()).collect();
+        let mut pictures: Vec<&RawArtwork> = self
+            .artworks
+            .iter()
+            .filter(|a| a.season_id.is_none())
+            .collect();
         pictures.sort_by(|a, b| b.score.unwrap_or(0.0).total_cmp(&a.score.unwrap_or(0.0)));
         pictures.retain(|a| {
             let count = seen.entry(a.kind.unwrap_or(0)).or_default();
@@ -504,12 +610,16 @@ impl RawRecord {
             .iter()
             .map(|a| json!({ "type": a.kind, "url": picture(a.image.as_deref()), "language": a.language, "width": a.width, "height": a.height }))
             .collect::<Vec<_>>()));
-        extended::attach(fields, "facts", json!({
-            "status": rest("status").get("name"), "first_aired": rest("firstAired"), "last_aired": rest("lastAired"),
-            "next_aired": rest("nextAired"), "average_runtime": rest("averageRuntime"), "airs_time": rest("airsTime"),
-            "airs_days": rest("airsDays"), "network": rest("originalNetwork").get("name"), "country": rest("originalCountry"),
-            "budget": rest("budget"), "box_office": rest("boxOffice"),
-        }));
+        extended::attach(
+            fields,
+            "facts",
+            json!({
+                "status": rest("status").get("name"), "first_aired": rest("firstAired"), "last_aired": rest("lastAired"),
+                "next_aired": rest("nextAired"), "average_runtime": rest("averageRuntime"), "airs_time": rest("airsTime"),
+                "airs_days": rest("airsDays"), "network": rest("originalNetwork").get("name"), "country": rest("originalCountry"),
+                "budget": rest("budget"), "box_office": rest("boxOffice"),
+            }),
+        );
     }
 
     /// `with_title`: a lookup by id answers the title in any case, a scan
@@ -520,10 +630,13 @@ impl RawRecord {
             .or_else(|| self.overview_in("eng"))
             .or_else(|| self.overview.clone())
             .unwrap_or_default();
-        let mut fields = serde_json::json!({ "tvdb_id": self.id.to_string(), "overview": overview });
+        let mut fields =
+            serde_json::json!({ "tvdb_id": self.id.to_string(), "overview": overview });
         let translated = self.name_in(language);
         let title = translated.or_else(|| {
-            with_title.then(|| self.name_in("eng").unwrap_or_else(|| self.name.clone())).filter(|t| !t.is_empty())
+            with_title
+                .then(|| self.name_in("eng").unwrap_or_else(|| self.name.clone()))
+                .filter(|t| !t.is_empty())
         });
         if let Some(title) = title {
             fields["title"] = title.into();
@@ -537,7 +650,12 @@ impl RawRecord {
         if let Some(original) = self.original_language.as_deref().and_then(two_letters) {
             fields["original_language"] = original.into();
         }
-        let genres: Vec<&str> = self.genres.iter().map(|g| g.name.as_str()).filter(|g| !g.is_empty()).collect();
+        let genres: Vec<&str> = self
+            .genres
+            .iter()
+            .map(|g| g.name.as_str())
+            .filter(|g| !g.is_empty())
+            .collect();
         if !genres.is_empty() {
             fields["genres"] = genres.into();
         }
@@ -550,9 +668,14 @@ impl RawRecord {
             MediaKind::Movie => (14, 15, 16, 25),
         };
         // The best poster by language; the record's own picture otherwise.
-        let poster_url = self.picture(poster, language).or_else(|| picture(self.image.as_deref()));
-        let mut seasons: Vec<ProviderSeason> =
-            self.official_seasons().into_iter().filter_map(|s| self.season(s, language)).collect();
+        let poster_url = self
+            .picture(poster, language)
+            .or_else(|| picture(self.image.as_deref()));
+        let mut seasons: Vec<ProviderSeason> = self
+            .official_seasons()
+            .into_iter()
+            .filter_map(|s| self.season(s, language))
+            .collect();
         seasons.sort_by_key(|s| s.number);
         seasons.dedup_by_key(|s| s.number);
         ProviderMatch {
@@ -590,11 +713,19 @@ struct Hit {
 fn hit(raw: RawSearchResult, language: &str) -> Option<Hit> {
     let name = raw.name?;
     let in_language = |map: &Option<BTreeMap<String, Option<String>>>, code: &str| {
-        map.as_ref().and_then(|m| m.get(code)).cloned().flatten().filter(|t| !t.trim().is_empty())
+        map.as_ref()
+            .and_then(|m| m.get(code))
+            .cloned()
+            .flatten()
+            .filter(|t| !t.trim().is_empty())
     };
     let mut titles = vec![name.clone()];
     titles.extend(raw.aliases);
-    titles.extend(raw.translations.iter().flat_map(|m| m.values().flatten().cloned()));
+    titles.extend(
+        raw.translations
+            .iter()
+            .flat_map(|m| m.values().flatten().cloned()),
+    );
     let overview = in_language(&raw.overviews, language)
         .or(raw.overview)
         .or_else(|| in_language(&raw.overviews, "eng"))
@@ -646,7 +777,7 @@ impl TvdbClient {
         let response = self
             .http
             .post(format!("{}/login", self.base_url))
-            .json(&serde_json::json!({ "apikey": self.api_key }))
+            .json(&login_body(&self.api_key))
             .send()
             .await?;
         let response = net::check(response)?
@@ -682,7 +813,11 @@ impl TvdbClient {
         query: &[(&str, &str)],
     ) -> Result<Option<T>, TvdbError> {
         let send = |token: String| {
-            self.http.get(format!("{}{path}", self.base_url)).bearer_auth(token).query(query).send()
+            self.http
+                .get(format!("{}{path}", self.base_url))
+                .bearer_auth(token)
+                .query(query)
+                .send()
         };
         let token = self.ensure_token().await?;
         let mut response = send(token.clone()).await?;
@@ -696,14 +831,25 @@ impl TvdbClient {
         }
     }
 
-    async fn hits(&self, kind: MediaKind, title: &str, year: Option<i32>, language: &str) -> Result<Vec<Hit>, TvdbError> {
+    async fn hits(
+        &self,
+        kind: MediaKind,
+        title: &str,
+        year: Option<i32>,
+        language: &str,
+    ) -> Result<Vec<Hit>, TvdbError> {
         let year = year.map(|y| y.to_string());
         let mut query = vec![("query", title), ("type", search_type(kind))];
         if let Some(year) = year.as_deref() {
             query.push(("year", year));
         }
         let body: Option<ListResponse<RawSearchResult>> = self.get_json("/search", &query).await?;
-        Ok(body.map(|b| b.data).unwrap_or_default().into_iter().filter_map(|raw| hit(raw, language)).collect())
+        Ok(body
+            .map(|b| b.data)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|raw| hit(raw, language))
+            .collect())
     }
 
     /// Every result of one kind (`type=series` or `type=movie`) for one
@@ -715,7 +861,12 @@ impl TvdbClient {
         year: Option<i32>,
         language: &str,
     ) -> Result<Vec<TvdbSeriesMatch>, TvdbError> {
-        Ok(self.hits(kind, title, year, language).await?.into_iter().map(|h| h.found).collect())
+        Ok(self
+            .hits(kind, title, year, language)
+            .await?
+            .into_iter()
+            .map(|h| h.found)
+            .collect())
     }
 
     /// The best title for a scanned one, across an increasingly loose
@@ -730,11 +881,17 @@ impl TvdbClient {
         language: &str,
     ) -> Result<Option<TvdbSeriesMatch>, TvdbError> {
         for candidate in lisek_plugin_api::query_candidates(title) {
-            let years = if year.is_some() { vec![year, None] } else { vec![None] };
+            let years = if year.is_some() {
+                vec![year, None]
+            } else {
+                vec![None]
+            };
             for asked in years {
                 let hits = self.hits(kind, &candidate, asked, language).await?;
-                let known: Vec<_> =
-                    hits.iter().map(|h| (h.titles.iter().map(String::as_str).collect(), h.found.year)).collect();
+                let known: Vec<_> = hits
+                    .iter()
+                    .map(|h| (h.titles.iter().map(String::as_str).collect(), h.found.year))
+                    .collect();
                 let best = matching::best(title, year, &candidate, &known);
                 if let Some(found) = best.and_then(|i| hits.into_iter().nth(i)) {
                     return Ok(Some(found.found));
@@ -748,18 +905,27 @@ impl TvdbClient {
         self.best(MediaKind::Series, title, None, "eng").await
     }
 
-    pub async fn search_movie(&self, title: &str, year: Option<i32>) -> Result<Option<TvdbSeriesMatch>, TvdbError> {
+    pub async fn search_movie(
+        &self,
+        title: &str,
+        year: Option<i32>,
+    ) -> Result<Option<TvdbSeriesMatch>, TvdbError> {
         self.best(MediaKind::Movie, title, year, "eng").await
     }
 
     /// One series (`/series/{id}/extended`) or film (`/movies/{id}/extended`)
     /// with every translation. `Ok(None)` for an unknown id.
-    async fn record(&self, kind: MediaKind, tvdb_id: &str) -> Result<Option<Arc<RawRecord>>, TvdbError> {
+    async fn record(
+        &self,
+        kind: MediaKind,
+        tvdb_id: &str,
+    ) -> Result<Option<Arc<RawRecord>>, TvdbError> {
         let path = format!("/{}/{tvdb_id}/extended", record_path(kind));
         if let Some(kept) = self.records.get(&path) {
             return Ok(Some(kept));
         }
-        let body: Option<DataResponse<RawRecord>> = self.get_json(&path, &[("meta", "translations")]).await?;
+        let body: Option<DataResponse<RawRecord>> =
+            self.get_json(&path, &[("meta", "translations")]).await?;
         let record = body.map(|b| Arc::new(b.data));
         if let Some(record) = &record {
             self.records.put(&path, record.clone());
@@ -768,7 +934,11 @@ impl TvdbClient {
     }
 
     /// Every episode of a series in the aired order, in one language.
-    async fn all_episodes(&self, tvdb_id: &str, language: &str) -> Result<Arc<Vec<RawEpisode>>, TvdbError> {
+    async fn all_episodes(
+        &self,
+        tvdb_id: &str,
+        language: &str,
+    ) -> Result<Arc<Vec<RawEpisode>>, TvdbError> {
         let path = format!("/series/{tvdb_id}/episodes/official/{language}");
         if let Some(kept) = self.episodes.get(&path) {
             return Ok(kept);
@@ -776,7 +946,9 @@ impl TvdbClient {
         let mut episodes = Vec::new();
         for page in 0..MAX_EPISODE_PAGES {
             let page = page.to_string();
-            let Some(body): Option<EpisodesResponse> = self.get_json(&path, &[("page", page.as_str())]).await? else {
+            let Some(body): Option<EpisodesResponse> =
+                self.get_json(&path, &[("page", page.as_str())]).await?
+            else {
                 break;
             };
             let empty = body.data.episodes.is_empty();
@@ -792,7 +964,12 @@ impl TvdbClient {
 
     /// The episodes of one season in `language`, with English where a
     /// title or overview is not translated.
-    async fn season_episodes(&self, tvdb_id: &str, season: i32, language: &str) -> Result<Vec<ProviderEpisode>, TvdbError> {
+    async fn season_episodes(
+        &self,
+        tvdb_id: &str,
+        season: i32,
+        language: &str,
+    ) -> Result<Vec<ProviderEpisode>, TvdbError> {
         fn of_season(all: &[RawEpisode], season: i32) -> BTreeMap<i32, ProviderEpisode> {
             all.iter()
                 .filter(|e| e.season == Some(season))
@@ -814,7 +991,10 @@ impl TvdbClient {
                 .collect()
         }
         let mut episodes = of_season(&self.all_episodes(tvdb_id, language).await?, season);
-        let incomplete = episodes.is_empty() || episodes.values().any(|e| e.title.is_none() || e.overview.is_none());
+        let incomplete = episodes.is_empty()
+            || episodes
+                .values()
+                .any(|e| e.title.is_none() || e.overview.is_none());
         if incomplete && language != "eng" {
             for (number, english) in of_season(&self.all_episodes(tvdb_id, "eng").await?, season) {
                 let own = episodes.entry(number).or_insert_with(|| english.clone());
@@ -828,7 +1008,11 @@ impl TvdbClient {
     /// The TVDB id of the series or film with this IMDb id
     /// (`/search/remoteid/{id}` answers `{ series }` or `{ movie }`
     /// records). `Ok(None)`: TVDB has none of that kind for it.
-    pub async fn id_by_imdb_id(&self, kind: MediaKind, imdb_id: &str) -> Result<Option<String>, TvdbError> {
+    pub async fn id_by_imdb_id(
+        &self,
+        kind: MediaKind,
+        imdb_id: &str,
+    ) -> Result<Option<String>, TvdbError> {
         #[derive(Deserialize)]
         struct Record {
             id: u64,
@@ -843,8 +1027,9 @@ impl TvdbClient {
         if !imdb_id.bytes().all(|b| b.is_ascii_alphanumeric()) {
             return Ok(None);
         }
-        let body: Option<ListResponse<RemoteResult>> =
-            self.get_json(&format!("/search/remoteid/{imdb_id}"), &[]).await?;
+        let body: Option<ListResponse<RemoteResult>> = self
+            .get_json(&format!("/search/remoteid/{imdb_id}"), &[])
+            .await?;
         Ok(body
             .and_then(|b| {
                 b.data.into_iter().find_map(|r| match kind {
@@ -876,7 +1061,9 @@ impl TvdbProvider {
 
     /// Tests point the provider at a mock server.
     pub fn with_base_url(api_key: impl Into<String>, base_url: impl Into<String>) -> Self {
-        Self { client: TvdbClient::with_base_url(api_key, base_url) }
+        Self {
+            client: TvdbClient::with_base_url(api_key, base_url),
+        }
     }
 
     /// Search, then the whole record of what was found. A record that
@@ -897,7 +1084,9 @@ impl TvdbProvider {
             None => Ok(None),
         };
         match record {
-            Ok(Some(record)) => Ok(Some(record.as_ref().clone().into_match(kind, language, false))),
+            Ok(Some(record)) => Ok(Some(
+                record.as_ref().clone().into_match(kind, language, false),
+            )),
             Err(err @ TvdbError::RateLimited { .. }) => Err(err.into()),
             Ok(None) | Err(_) => Ok(Some(match_from_search(&found))),
         }
@@ -917,7 +1106,8 @@ impl MetadataProvider for TvdbProvider {
         query: &MovieQuery<'_>,
         primary_language: &str,
     ) -> Result<Option<ProviderMatch>, ProviderError> {
-        self.find(MediaKind::Movie, query.title, query.year, primary_language).await
+        self.find(MediaKind::Movie, query.title, query.year, primary_language)
+            .await
     }
 
     async fn find_series(
@@ -925,7 +1115,8 @@ impl MetadataProvider for TvdbProvider {
         query: &SeriesQuery<'_>,
         primary_language: &str,
     ) -> Result<Option<ProviderMatch>, ProviderError> {
-        self.find(MediaKind::Series, query.title, None, primary_language).await
+        self.find(MediaKind::Series, query.title, None, primary_language)
+            .await
     }
 
     async fn search(
@@ -962,7 +1153,11 @@ impl MetadataProvider for TvdbProvider {
             return Ok(None);
         };
         let record = self.client.record(kind, id).await?;
-        Ok(record.map(|r| r.as_ref().clone().into_match(kind, tvdb_language(primary_language), true)))
+        Ok(record.map(|r| {
+            r.as_ref()
+                .clone()
+                .into_match(kind, tvdb_language(primary_language), true)
+        }))
     }
 
     /// TVDB ids as they are, IMDb ids through TVDB's remote ids — series
@@ -993,7 +1188,10 @@ impl MetadataProvider for TvdbProvider {
         primary_language: &str,
     ) -> Result<Vec<ProviderEpisode>, ProviderError> {
         match numeric(series_id) {
-            Some(id) => Ok(self.client.season_episodes(id, season, tvdb_language(primary_language)).await?),
+            Some(id) => Ok(self
+                .client
+                .season_episodes(id, season, tvdb_language(primary_language))
+                .await?),
             None => Ok(Vec::new()),
         }
     }
@@ -1038,18 +1236,28 @@ impl MetadataProvider for TvdbProvider {
         let Some(record) = self.client.record(MediaKind::Series, id).await? else {
             return Ok(Vec::new());
         };
-        let found = record.official_seasons().into_iter().find(|s| s.number == Some(season));
+        let found = record
+            .official_seasons()
+            .into_iter()
+            .find(|s| s.number == Some(season));
         let Some(season_id) = found.and_then(|s| s.id) else {
             return Ok(Vec::new());
         };
         Ok(record
-            .pictures(SEASON_POSTER, Some(season_id), tvdb_language(primary_language))
+            .pictures(
+                SEASON_POSTER,
+                Some(season_id),
+                tvdb_language(primary_language),
+            )
             .into_iter()
             .filter_map(|a| {
                 Some(ProviderImage {
                     url: picture(a.image.as_deref())?,
                     preview_url: picture(a.thumbnail.as_deref()),
-                    language: a.language.as_deref().map(|l| two_letters(l).unwrap_or(l).to_owned()),
+                    language: a
+                        .language
+                        .as_deref()
+                        .map(|l| two_letters(l).unwrap_or(l).to_owned()),
                     score: a.score,
                     width: a.width,
                     height: a.height,
@@ -1069,9 +1277,29 @@ impl MetadataProvider for TvdbProvider {
     }
 }
 
+/// `POST /login`: the project's key, for a user-supported key with the
+/// subscriber's PIN, entered as `key:PIN`.
+fn login_body(api_key: &str) -> serde_json::Value {
+    match api_key.trim().split_once(':') {
+        Some((key, pin)) => serde_json::json!({ "apikey": key.trim(), "pin": pin.trim() }),
+        None => serde_json::json!({ "apikey": api_key.trim() }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// <https://github.com/thetvdb/v4-api>: a user-supported key needs `pin`.
+    #[test]
+    fn a_user_supported_key_logs_in_with_its_pin() {
+        assert_eq!(login_body("k"), serde_json::json!({ "apikey": "k" }));
+        assert_eq!(
+            login_body("k:1234"),
+            serde_json::json!({ "apikey": "k", "pin": "1234" })
+        );
+    }
+
     use wiremock::matchers::{header, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -1301,18 +1529,46 @@ mod tests {
             .await;
 
         let provider = TvdbProvider::with_base_url("k", server.uri());
-        let found = provider.search(MediaKind::Series, "Inazuma Eleven", Some(2008), "pl").await.unwrap();
+        let found = provider
+            .search(MediaKind::Series, "Inazuma Eleven", Some(2008), "pl")
+            .await
+            .unwrap();
         assert_eq!(found.len(), 1);
-        assert_eq!((found[0].provider_id.as_str(), found[0].year), ("81797", Some(2008)));
-        assert!(provider.search(MediaKind::Movie, "x", None, "pl").await.unwrap().is_empty());
+        assert_eq!(
+            (found[0].provider_id.as_str(), found[0].year),
+            ("81797", Some(2008))
+        );
+        assert!(
+            provider
+                .search(MediaKind::Movie, "x", None, "pl")
+                .await
+                .unwrap()
+                .is_empty()
+        );
 
-        let matched = provider.lookup(MediaKind::Series, "81797", "pl").await.unwrap().unwrap();
+        let matched = provider
+            .lookup(MediaKind::Series, "81797", "pl")
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(matched.fields["title"], "Inazuma Eleven");
         assert_eq!(matched.fields["overview"], "Soccer!");
         assert_eq!(matched.fields["year"], 2008);
         assert_eq!(matched.poster_url.as_deref(), Some("https://img/ie.jpg"));
-        assert!(provider.lookup(MediaKind::Series, "1", "pl").await.unwrap().is_none());
-        assert!(provider.lookup(MediaKind::Series, "../x", "pl").await.unwrap().is_none());
+        assert!(
+            provider
+                .lookup(MediaKind::Series, "1", "pl")
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            provider
+                .lookup(MediaKind::Series, "../x", "pl")
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[tokio::test]
@@ -1332,7 +1588,9 @@ mod tests {
             .await;
         Mock::given(method("GET"))
             .and(path("/search/remoteid/tt0000001"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({ "data": [] })))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({ "data": [] })),
+            )
             .mount(&server)
             .await;
         Mock::given(method("GET"))
@@ -1349,12 +1607,27 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!((found.provider_id.as_str(), found.title.as_str(), found.year), ("81189", "Breaking Bad", Some(2008)));
+        assert_eq!(
+            (found.provider_id.as_str(), found.title.as_str(), found.year),
+            ("81189", "Breaking Bad", Some(2008))
+        );
         let unknown = DirectId::Imdb("tt0000001".into());
-        assert!(provider.lookup_by_id(MediaKind::Series, &unknown, "pl").await.unwrap().is_none());
+        assert!(
+            provider
+                .lookup_by_id(MediaKind::Series, &unknown, "pl")
+                .await
+                .unwrap()
+                .is_none()
+        );
         // Films are not looked up on TVDB.
         let movie = DirectId::Imdb("tt0903747".into());
-        assert!(provider.lookup_by_id(MediaKind::Movie, &movie, "pl").await.unwrap().is_none());
+        assert!(
+            provider
+                .lookup_by_id(MediaKind::Movie, &movie, "pl")
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[tokio::test]
@@ -1370,7 +1643,9 @@ mod tests {
             .and(query_param("type", "movie"))
             .and(query_param("query", "dune"))
             .and(query_param("year", "2021"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({ "data": [] })))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({ "data": [] })),
+            )
             .mount(&server)
             .await;
         Mock::given(method("GET"))
@@ -1402,14 +1677,32 @@ mod tests {
 
         // The scanner: the year finds nothing, the search without it does.
         let matched = provider
-            .find_movie(&MovieQuery { title: "Dune", year: Some(2021) }, "pl")
+            .find_movie(
+                &MovieQuery {
+                    title: "Dune",
+                    year: Some(2021),
+                },
+                "pl",
+            )
             .await
             .unwrap()
             .unwrap();
-        assert_eq!((matched.fields["tvdb_id"].as_str(), matched.fields["overview"].as_str()), (Some("375507"), Some("Diuna.")));
+        assert_eq!(
+            (
+                matched.fields["tvdb_id"].as_str(),
+                matched.fields["overview"].as_str()
+            ),
+            (Some("375507"), Some("Diuna."))
+        );
 
-        let found = provider.search(MediaKind::Movie, "dune", None, "pl").await.unwrap();
-        assert_eq!((found[0].provider_id.as_str(), found[0].year), ("375507", Some(2021)));
+        let found = provider
+            .search(MediaKind::Movie, "dune", None, "pl")
+            .await
+            .unwrap();
+        assert_eq!(
+            (found[0].provider_id.as_str(), found[0].year),
+            ("375507", Some(2021))
+        );
 
         // Fix match with the TVDB film id (and with its IMDb id).
         let by_id = provider
@@ -1417,7 +1710,10 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!((by_id.title.as_str(), by_id.year, by_id.overview.as_str()), ("Diuna", Some(2021), "Diuna."));
+        assert_eq!(
+            (by_id.title.as_str(), by_id.year, by_id.overview.as_str()),
+            ("Diuna", Some(2021), "Diuna.")
+        );
         let by_imdb = provider
             .lookup_by_id(MediaKind::Movie, &DirectId::Imdb("tt1160419".into()), "pl")
             .await
@@ -1425,7 +1721,13 @@ mod tests {
             .unwrap();
         assert_eq!(by_imdb.provider_id, "375507");
         // The same number is no series.
-        assert!(provider.lookup(MediaKind::Series, "375507", "pl").await.unwrap().is_none());
+        assert!(
+            provider
+                .lookup(MediaKind::Series, "375507", "pl")
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
@@ -1465,7 +1767,12 @@ mod tests {
 
     async fn with_login() -> MockServer {
         let server = MockServer::start().await;
-        Mock::given(method("POST")).and(path("/login")).respond_with(login_mock_success()).expect(1).mount(&server).await;
+        Mock::given(method("POST"))
+            .and(path("/login"))
+            .respond_with(login_mock_success())
+            .expect(1)
+            .mount(&server)
+            .await;
         server
     }
 
@@ -1480,7 +1787,10 @@ mod tests {
             .mount(&server)
             .await;
         for (language, name) in [("pol", serde_json::Value::Null), ("eng", "Pilot".into())] {
-            for (page, next) in [("0", serde_json::json!("https://api4/next")), ("1", serde_json::Value::Null)] {
+            for (page, next) in [
+                ("0", serde_json::json!("https://api4/next")),
+                ("1", serde_json::Value::Null),
+            ] {
                 let season: i32 = page.parse::<i32>().unwrap() + 1;
                 Mock::given(method("GET"))
                     .and(path(format!("/series/81189/episodes/official/{language}")))
@@ -1499,8 +1809,16 @@ mod tests {
             }
         }
         let provider = TvdbProvider::with_base_url("k", server.uri());
-        let matched = provider.lookup(MediaKind::Series, "81189", "pl").await.unwrap().unwrap();
-        let posters: Vec<_> = matched.seasons.iter().map(|s| (s.number, s.poster_url.as_deref())).collect();
+        let matched = provider
+            .lookup(MediaKind::Series, "81189", "pl")
+            .await
+            .unwrap()
+            .unwrap();
+        let posters: Vec<_> = matched
+            .seasons
+            .iter()
+            .map(|s| (s.number, s.poster_url.as_deref()))
+            .collect();
         assert_eq!(
             posters,
             [
@@ -1511,25 +1829,78 @@ mod tests {
             "the dvd order is another numbering"
         );
         assert_eq!(matched.fields["genres"], serde_json::json!(["Drama"]));
-        assert_eq!((&matched.fields["imdb_id"], &matched.fields["original_language"]), (&"tt0903747".into(), &"en".into()));
+        assert_eq!(
+            (
+                &matched.fields["imdb_id"],
+                &matched.fields["original_language"]
+            ),
+            (&"tt0903747".into(), &"en".into())
+        );
         let extra = &matched.fields[extended::KEY];
-        assert_eq!((&extra["videos"][0]["url"], &extra["facts"]["status"]), (&"https://youtu.be/x".into(), &"Ended".into()));
+        assert_eq!(
+            (&extra["videos"][0]["url"], &extra["facts"]["status"]),
+            (&"https://youtu.be/x".into(), &"Ended".into())
+        );
         assert_eq!(extra["characters"][0]["personName"], "Bryan Cranston");
-        assert_eq!(extra["images"].as_array().unwrap().len(), 1, "season pictures are not repeated here");
-        assert!(extra.as_object().unwrap().keys().all(|k| EXTENDED.iter().any(|c| c.kind == k)));
-        assert_eq!(matched.backdrop_url.as_deref(), Some("https://artworks.thetvdb.com/bg.jpg"));
+        assert_eq!(
+            extra["images"].as_array().unwrap().len(),
+            1,
+            "season pictures are not repeated here"
+        );
+        assert!(
+            extra
+                .as_object()
+                .unwrap()
+                .keys()
+                .all(|k| EXTENDED.iter().any(|c| c.kind == k))
+        );
+        assert_eq!(
+            matched.backdrop_url.as_deref(),
+            Some("https://artworks.thetvdb.com/bg.jpg")
+        );
 
         let first = provider.season_details("81189", 1, "pl").await.unwrap();
         assert_eq!(first.season.unwrap().episode_count, Some(1));
-        assert_eq!(first.episodes.len(), 1, "an entry without a number is skipped");
-        assert_eq!(first.episodes[0].title.as_deref(), Some("Pilot"), "English where there is no translation");
-        assert_eq!(first.episodes[0].still_url.as_deref(), Some("https://artworks.thetvdb.com/banners/episodes/1.jpg"));
+        assert_eq!(
+            first.episodes.len(),
+            1,
+            "an entry without a number is skipped"
+        );
+        assert_eq!(
+            first.episodes[0].title.as_deref(),
+            Some("Pilot"),
+            "English where there is no translation"
+        );
+        assert_eq!(
+            first.episodes[0].still_url.as_deref(),
+            Some("https://artworks.thetvdb.com/banners/episodes/1.jpg")
+        );
         // The second season costs no request (every mock expects one call).
-        assert_eq!(provider.season_details("81189", 2, "pl").await.unwrap().episodes.len(), 1);
+        assert_eq!(
+            provider
+                .season_details("81189", 2, "pl")
+                .await
+                .unwrap()
+                .episodes
+                .len(),
+            1
+        );
 
         let choice = provider.season_posters("81189", 1, "pl").await.unwrap();
-        assert_eq!(choice.iter().map(|c| c.language.as_deref()).collect::<Vec<_>>(), [Some("pl"), Some("en")]);
-        assert!(provider.season_posters("81189", 7, "pl").await.unwrap().is_empty());
+        assert_eq!(
+            choice
+                .iter()
+                .map(|c| c.language.as_deref())
+                .collect::<Vec<_>>(),
+            [Some("pl"), Some("en")]
+        );
+        assert!(
+            provider
+                .season_posters("81189", 7, "pl")
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 
     /// BUG-W006: the first result without a name failed the whole search.
@@ -1549,8 +1920,20 @@ mod tests {
             .mount(&server)
             .await;
         let provider = TvdbProvider::with_base_url("k", server.uri());
-        let found = provider.find_series(&SeriesQuery { title: "Breaking Bad" }, "pl").await.unwrap().unwrap();
-        assert_eq!((&found.fields["tvdb_id"], &found.fields["overview"]), (&"81189".into(), &"x".into()));
+        let found = provider
+            .find_series(
+                &SeriesQuery {
+                    title: "Breaking Bad",
+                },
+                "pl",
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (&found.fields["tvdb_id"], &found.fields["overview"]),
+            (&"81189".into(), &"x".into())
+        );
     }
 
     #[tokio::test]
@@ -1569,9 +1952,21 @@ mod tests {
             .mount(&server)
             .await;
         let provider = TvdbProvider::with_base_url("k", server.uri());
-        let found = provider.find_series(&SeriesQuery { title: "breaking.bad" }, "pl").await.unwrap().unwrap();
+        let found = provider
+            .find_series(
+                &SeriesQuery {
+                    title: "breaking.bad",
+                },
+                "pl",
+            )
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(found.fields["overview"], "A teacher.");
-        assert!(found.fields.get("title").is_none(), "no Polish title: the server keeps its own");
+        assert!(
+            found.fields.get("title").is_none(),
+            "no Polish title: the server keeps its own"
+        );
         assert_eq!(found.seasons.len(), 3);
     }
 
@@ -1584,8 +1979,16 @@ mod tests {
             .mount(&server)
             .await;
         let provider = TvdbProvider::with_base_url("SECRETKEY", server.uri());
-        assert!(matches!(provider.check().await, Err(ProviderError::RateLimited { retry_after: Some(_) })));
-        let offline = TvdbProvider::with_base_url("SECRETKEY", "http://127.0.0.1:9").check().await.unwrap_err();
+        assert!(matches!(
+            provider.check().await,
+            Err(ProviderError::RateLimited {
+                retry_after: Some(_)
+            })
+        ));
+        let offline = TvdbProvider::with_base_url("SECRETKEY", "http://127.0.0.1:9")
+            .check()
+            .await
+            .unwrap_err();
         assert!(!format!("{offline} {offline:?}").contains("SECRETKEY"));
     }
 }
